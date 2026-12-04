@@ -161,7 +161,6 @@
       margin-top: 10px;
     }
     .add-prod-form .full { grid-column: 1 / -1; }
-    .hidden { display: none; }
   </style>
 </head>
 <body>
@@ -189,7 +188,7 @@
       </div>
       <div class="products-grid" id="products-grid"></div>
 
-      <div id="add-prod-box" class="add-prod-form hidden">
+      <div id="add-prod-box" class="add-prod-form" style="display: none;">
         <input id="new-name" class="full" type="text" placeholder="Название (на 100 г)" />
         <input id="new-kcal" type="number" step="0.1" placeholder="Ккал" />
         <input id="new-p" type="number" step="0.1" placeholder="Белки, г" />
@@ -225,4 +224,131 @@
     document.getElementById("today-label").textContent = "Дата: " + todayStr;
 
     let products = JSON.parse(localStorage.getItem("kbju_products_v1") || "null") || DEFAULT_PRODUCTS;
-    
+    let logs = JSON.parse(localStorage.getItem("kbju_logs_v1") || "{}");
+    if (!logs[todayStr]) logs[todayStr] = [];
+
+    let selectedIndex = 0;
+
+    function saveState() {
+      localStorage.setItem("kbju_products_v1", JSON.stringify(products));
+      localStorage.setItem("kbju_logs_v1", JSON.stringify(logs));
+    }
+
+    function renderProducts() {
+      const grid = document.getElementById("products-grid");
+      grid.innerHTML = "";
+      products.forEach((prod, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "prod-btn" + (idx === selectedIndex ? " active" : "");
+        btn.onclick = () => {
+          selectedIndex = idx;
+          renderProducts();
+          document.getElementById("grams-input").focus();
+        };
+        btn.innerHTML = `
+          <span class="prod-name">${prod.name}</span>
+          <span class="prod-meta">${prod.kcal} ккал · Б ${prod.p} / Ж ${prod.f} / У ${prod.c}</span>
+        `;
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderDay() {
+      const dayItems = logs[todayStr] || [];
+      let kcal = 0, p = 0, f = 0, c = 0;
+      const list = document.getElementById("log-list");
+      list.innerHTML = "";
+
+      if (dayItems.length === 0) {
+        list.innerHTML = '<div style="color:var(--muted);font-size:14px;">Пока записей нет</div>';
+      } else {
+        dayItems.forEach((item, idx) => {
+          kcal += item.kcal;
+          p += item.p;
+          f += item.f;
+          c += item.c;
+
+          const row = document.createElement("div");
+          row.className = "log-item";
+          row.innerHTML = `
+            <div>
+              <strong>${item.name}</strong> (${item.grams} г)<br/>
+              <span style="color:var(--muted);font-size:12px;">
+                ${item.kcal.toFixed(1)} ккал · Б ${item.p.toFixed(1)} / Ж ${item.f.toFixed(1)} / У ${item.c.toFixed(1)}
+              </span>
+            </div>
+            <button class="del-btn" onclick="removeEntry(${idx})" title="Удалить">✕</button>
+          `;
+          list.appendChild(row);
+        });
+      }
+
+      document.getElementById("sum-kcal").textContent = kcal.toFixed(1);
+      document.getElementById("sum-p").textContent = p.toFixed(1) + " г";
+      document.getElementById("sum-f").textContent = f.toFixed(1) + " г";
+      document.getElementById("sum-c").textContent = c.toFixed(1) + " г";
+    }
+
+    function addMeal() {
+      const gramsVal = parseFloat(document.getElementById("grams-input").value);
+      if (!gramsVal || gramsVal <= 0) return;
+
+      const prod = products[selectedIndex];
+      const factor = gramsVal / 100;
+
+      logs[todayStr].push({
+        name: prod.name,
+        grams: gramsVal,
+        kcal: prod.kcal * factor,
+        p: prod.p * factor,
+        f: prod.f * factor,
+        c: prod.c * factor
+      });
+
+      document.getElementById("grams-input").value = "";
+      saveState();
+      renderDay();
+    }
+
+    function removeEntry(idx) {
+      logs[todayStr].splice(idx, 1);
+      saveState();
+      renderDay();
+    }
+
+    function resetDay() {
+      logs[todayStr] = [];
+      saveState();
+      renderDay();
+    }
+
+    function toggleAddForm() {
+      const box = document.getElementById("add-prod-box");
+      box.style.display = box.style.display === "none" ? "grid" : "none";
+    }
+
+    function saveNewProduct() {
+      const name = document.getElementById("new-name").value.trim();
+      const kcal = parseFloat(document.getElementById("new-kcal").value);
+      const p = parseFloat(document.getElementById("new-p").value);
+      const f = parseFloat(document.getElementById("new-f").value);
+      const c = parseFloat(document.getElementById("new-c").value);
+      if (!name || isNaN(kcal) || isNaN(p) || isNaN(f) || isNaN(c)) return;
+
+      products.push({ name, kcal, p, f, c });
+      selectedIndex = products.length - 1;
+      document.getElementById("new-name").value = "";
+      document.getElementById("new-kcal").value = "";
+      document.getElementById("new-p").value = "";
+      document.getElementById("new-f").value = "";
+      document.getElementById("new-c").value = "";
+      document.getElementById("add-prod-box").style.display = "none";
+      saveState();
+      renderProducts();
+    }
+
+    renderProducts();
+    renderDay();
+  </script>
+</body>
+</html>
